@@ -3232,6 +3232,20 @@ void DLLExportClass::On_Debug_Output(const char *debug_text)
 		return;
 	}
 
+	/*
+	**	The host uses this text as a printf style format string. A percent sign in it is taken for
+	**	the start of a conversion, and if that is not a valid one the host aborts the game. Double
+	**	them so that they come out as plain text.
+	*/
+	std::string escaped;
+	if (strchr(debug_text, '%') != NULL) {
+		for (const char *ptr = debug_text; *ptr != '\0'; ptr++) {
+			escaped += *ptr;
+			if (*ptr == '%') escaped += '%';
+		}
+		debug_text = escaped.c_str();
+	}
+
 	EventCallbackStruct new_event;
 	new_event.EventType = CALLBACK_EVENT_DEBUG_PRINT;
 	new_event.DebugPrint.PrintString = debug_text;
