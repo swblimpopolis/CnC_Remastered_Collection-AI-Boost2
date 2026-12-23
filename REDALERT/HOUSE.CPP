@@ -944,6 +944,8 @@ void HouseClass::AI(void)
 	// Set PlayerPtr to be this house. ST - 8/7/2019 10:12AM
 	Logic_Switch_Player_Context(this);
 
+	Depot_Queue_AI(this);
+
 	/*
 	**	If base building has been turned on by a trigger, then force the house to begin
 	**	production and team creation as well. This is also true if the IQ is high enough to

@@ -1118,4 +1118,6 @@ void CFE_Patch_Sound_Effect_For_Seers(VocType voc, CELL cell, int variation=1);
 void  CFE_Patch_Speak_For_All_Humans(VoxType voice, COORDINATE coord=0, HouseClass* skiphouse=NULL);
 void Initialise_CFE_Patch_Config(void);
 
+#include	"depotq.h"
+
 #endif

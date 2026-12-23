@@ -134,6 +134,7 @@
     <ClCompile Include="CELL.CPP" />
     <ClCompile Include="CFEPATCHQUERY.CPP" />
     <ClCompile Include="CFEUTIL.CPP" />
+    <ClCompile Include="DEPOTQ.CPP" />
     <ClCompile Include="CHECKBOX.CPP" />
     <ClCompile Include="CHEKLIST.CPP" />
     <ClCompile Include="CLASS.CPP" />

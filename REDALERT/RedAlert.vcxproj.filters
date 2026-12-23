@@ -126,6 +126,9 @@
     <ClCompile Include="CFEPATCHQUERY.CPP">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="DEPOTQ.CPP">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="CFEUTIL.CPP">
       <Filter>Source Files</Filter>
     </ClCompile>

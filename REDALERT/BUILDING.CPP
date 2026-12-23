@@ -362,6 +362,14 @@ RadioMessageType BuildingClass::Receive_Message(RadioClass * from, RadioMessageT
 		**	unit trying to dock.
 		*/
 		case RADIO_DOCKING:
+			/*
+			**	Vehicles waiting for a service depot are told to stand by until the depot queue
+			**	calls them. See DEPOTQ.CPP.
+			*/
+			if (Contact_With_Whom() != from && from->What_Am_I() == RTTI_UNIT && Depot_Queue_Manages(this, (TechnoClass *)from)) {
+				return(RADIO_ROGER);
+			}
+
 			TechnoClass::Receive_Message(from, message, param);
 
 			/*
@@ -4956,6 +4964,24 @@ int BuildingClass::Mission_Repair(void)
 						**	The repair step resulted in a completely repaired unit.
 						*/
 						case RADIO_ALL_DONE:
+							if (Contact_With_Whom()->What_Am_I() == RTTI_AIRCRAFT && Depot_Queue_Manages(this, Contact_With_Whom())) {
+								Depot_Queue_Send_Home((AircraftClass *)Contact_With_Whom());
+								Transmit_Message(RADIO_OVER_OUT);
+								if (IsOwnedByPlayer) Speak(VOX_UNIT_REPAIRED, House);
+								Begin_Mode(BSTATE_IDLE);
+								Status = IDLE;
+								break;
+							}
+
+							/*
+							**	Wake it up first. Otherwise a vehicle that leaves for the rally point is still
+							**	asleep when it gets there, and will not defend itself.
+							*/
+							if (Depot_Queue_Manages(this, Contact_With_Whom()) && Contact_With_Whom()->Mission == MISSION_SLEEP) {
+								Contact_With_Whom()->Assign_Mission(MISSION_GUARD);
+								Contact_With_Whom()->Commence();
+							}
+
 							if (!Rally_Unit(static_cast<FootClass&>(*Contact_With_Whom()))) {
                                 Transmit_Message(RADIO_RUN_AWAY);
                                 //Transmit_Message(RADIO_OVER_OUT);

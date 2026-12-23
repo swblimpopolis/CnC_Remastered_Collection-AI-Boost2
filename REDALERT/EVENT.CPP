@@ -719,6 +719,14 @@ void EventClass::Execute(void)
 				}
 
 				/*
+				**	Orders to go to a service depot are handled by the depot queue.
+				*/
+				MissionType ordered = Data.MegaMission.Mission;
+				bool handled = Depot_Queue_Player_Order(techno, ordered, Data.MegaMission.Destination.As_TARGET());
+				Data.MegaMission.Mission = ordered;
+				if (handled) break;
+
+				/*
 				**	Break any existing tether or team contact, since it is now invalid.
 				*/
 				if (!techno->IsTethered) {
@@ -883,6 +891,7 @@ void EventClass::Execute(void)
 			techno = Data.Target.Whom.As_Techno();
 			// Attack Move rework by ChthonVII -- exit attack-move because we got a new order
             if (techno && techno->IsActive && !techno->IsInLimbo){
+				Depot_Queue_Forget(techno);
 				//if (ActiveCFEPatchConfig.EnableAttackMove){
                 if (Rule.AttackMoveCommandAllowed){
                     techno->ResetAttackMove(2);

@@ -5478,6 +5478,19 @@ void UnitClass::Assign_Destination(TARGET target)
 	BuildingClass * b = As_Building(target);
 
 	/*
+	**	With the smart depot queue, heading for a depot does not claim it. Just remember where to
+	**	go; Depot_Queue_AI() will establish radio contact when it is this unit's turn.
+	*/
+	if ((Mission == MISSION_ENTER || MissionQueue == MISSION_ENTER) && Depot_Queue_Manages(b, this)) {
+		if (In_Radio_Contact() && Contact_With_Whom() != b) {
+			Transmit_Message(RADIO_OVER_OUT);
+		}
+		ArchiveTarget = target;
+		DriveClass::Assign_Destination(target);
+		return;
+	}
+
+	/*
 	**	Handle entry logic here.
 	*/
 	if (Mission == MISSION_ENTER || MissionQueue == MISSION_ENTER) {
