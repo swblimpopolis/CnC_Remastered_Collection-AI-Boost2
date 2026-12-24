@@ -247,6 +247,9 @@ class RulesClass {
 		int	AirQRecallAllowed = 1;
 		int	SmarterAircraftsEnabled = 1;
 		int	SmarterRepairBaysEnabled = 1;
+		int	SmartDepotQueueEnabled = 0;
+		int	SmartDepotQueueLog = 0;
+		int	AircraftAutoRepairHealth = 0;
 		int	BetterOreGrowthEnabled = 1;
 		int	OreIndexBugFixEnabled = 1;
 		int	GemOverLoadFixEnabled = 1;

@@ -494,10 +494,13 @@ void UnitClass::AI(void)
 	Rotation_AI();
 
 	/*
-	**	Scatter units off buildings in guard modes.
+	**	Scatter units off buildings in guard modes. But not if it is already about to leave: a
+	**	vehicle that has just finished turning toward its exit would be given a different exit
+	**	before it could drive off, and could keep turning back and forth on a service depot for ever.
 	*/
     // Chthon CFE Note: bugfix missing IsActive check, as per https://github.com/TheAssemblyArmada/Vanilla-Conquer/pull/430
-	if (IsActive && !IsTethered && !IsFiring && !IsDriving && !IsRotating && (Mission == MISSION_GUARD || Mission == MISSION_GUARD_AREA) && MissionQueue == MISSION_NONE && Map[Coord].Cell_Building() != NULL) {
+	if (IsActive && !IsTethered && !IsFiring && !IsDriving && !IsRotating && (Mission == MISSION_GUARD || Mission == MISSION_GUARD_AREA) && MissionQueue == MISSION_NONE && Map[Coord].Cell_Building() != NULL &&
+		(!Target_Legal(NavCom) || Path[0] == FACING_NONE)) {
 		Scatter(0, true, true);
 	}
 
@@ -1988,7 +1991,14 @@ void UnitClass::Per_Cell_Process(PCPType why)
 		TechnoClass	* whom = Contact_With_Whom();
 		if (IsTethered && whom != NULL) {
 			if (whom->What_Am_I() == RTTI_BUILDING && Mission == MISSION_ENTER) {
-				if (whom == Map[CELL(cell-MAP_CELL_W)].Cell_Building()) {
+				/*
+				**	The cell to the north belonging to the building is good enough for a refinery, but a
+				**	vehicle coming from the south passes such a cell before it gets to the pad of a
+				**	service depot. It would go to sleep there, and the depot would break off contact if
+				**	the next cell is a diagonal one. Only report in once it is really on the pad.
+				*/
+				if (whom == Map[CELL(cell-MAP_CELL_W)].Cell_Building() &&
+					(*((BuildingClass *)whom) != STRUCT_REPAIR || cell == Coord_Cell(whom->Center_Coord()))) {
 					switch (Transmit_Message(RADIO_IM_IN, whom)) {
 						case RADIO_ROGER:
 							break;
@@ -5466,6 +5476,19 @@ void UnitClass::Assign_Destination(TARGET target)
 	}
 
 	BuildingClass * b = As_Building(target);
+
+	/*
+	**	With the smart depot queue, heading for a depot does not claim it. Just remember where to
+	**	go; Depot_Queue_AI() will establish radio contact when it is this unit's turn.
+	*/
+	if ((Mission == MISSION_ENTER || MissionQueue == MISSION_ENTER) && Depot_Queue_Manages(b, this)) {
+		if (In_Radio_Contact() && Contact_With_Whom() != b) {
+			Transmit_Message(RADIO_OVER_OUT);
+		}
+		ArchiveTarget = target;
+		DriveClass::Assign_Destination(target);
+		return;
+	}
 
 	/*
 	**	Handle entry logic here.

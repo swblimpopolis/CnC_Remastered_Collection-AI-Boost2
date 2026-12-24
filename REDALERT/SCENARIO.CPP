@@ -770,6 +770,8 @@ void Clear_Scenario(void)
     // Probably not applicable to Remaster (suspect dll memory is entirely freed between games), but better safe than sorry 
     ChronalVortex.Stop();
 
+	Depot_Queue_Clear();
+
 	Scen.MissionTimer = 0;
 	Scen.MissionTimer.Stop();
 	Scen.Timer = 0;

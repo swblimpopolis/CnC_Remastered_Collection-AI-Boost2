@@ -1040,6 +1040,13 @@ void AircraftClass::AI(void)
             (
                 (VeterancyRank < 3) ||
                 (Strength >= Class_Of().MaxStrength)
+            ) &&
+            // don't fly off from a service depot before it is done
+            (
+                (Strength >= Class_Of().MaxStrength) ||
+                !In_Radio_Contact() ||
+                (Contact_With_Whom()->What_Am_I() != RTTI_BUILDING) ||
+                !Depot_Queue_Manages((BuildingClass *)Contact_With_Whom(), this)
             )
     ){
         Recall_Navigation_List();
@@ -2649,6 +2656,13 @@ ActionType AircraftClass::What_Action(ObjectClass const * target) const
 	if (House->IsPlayerControl && action == ACTION_SELECT && target->What_Am_I() == RTTI_BUILDING) {
 		BuildingClass * building = (BuildingClass *)target;
 		if (building->Class->Type == STRUCT_REPAIR && !building->In_Radio_Contact() && !building->Is_Something_Attached()) {
+			action = ACTION_ENTER;
+		}
+
+		/*
+		**	A busy depot is fine too when there is a queue to join.
+		*/
+		if (Depot_Queue_Manages(building, this)) {
 			action = ACTION_ENTER;
 		}
 	}

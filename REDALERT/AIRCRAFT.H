@@ -178,6 +178,10 @@ class AircraftClass : public FootClass, public FlyClass
         // Chthon CFE Note: logic for exiting repair bay
         bool DoSmarterRunAway();
 
+		// Used by the depot queue
+		bool Is_Landed(void) const {return(Height <= 0 && !IsLanding && !IsTakingOff);};
+		bool Is_Cruising(void) const {return(Height == FLIGHT_LEVEL && !IsLanding && !IsTakingOff);};
+
 
 	public:
 

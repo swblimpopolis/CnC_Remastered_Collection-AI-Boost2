@@ -707,6 +707,9 @@ bool RulesClass::General(CCINIClass & ini)
 		AirQRecallAllowed = ini.Get_Int(MOREQOL, "AirQRecallAllowed", 1);
 		SmarterAircraftsEnabled = ini.Get_Int(MOREQOL, "SmarterAircraftsEnabled", 1);
 		SmarterRepairBaysEnabled = ini.Get_Int(MOREQOL, "SmarterRepairBaysEnabled", 1);
+		SmartDepotQueueEnabled = ini.Get_Int(MOREQOL, "SmartDepotQueueEnabled", 0);
+		SmartDepotQueueLog = ini.Get_Int(MOREQOL, "SmartDepotQueueLog", 0);
+		AircraftAutoRepairHealth = ini.Get_Int(MOREQOL, "AircraftAutoRepairHealth", 0);
 		BetterOreGrowthEnabled = ini.Get_Int(MOREQOL, "BetterOreGrowthEnabled", 1);
 		OreIndexBugFixEnabled = ini.Get_Int(MOREQOL, "OreIndexBugFixEnabled", 1);
 		GemOverLoadFixEnabled = ini.Get_Int(MOREQOL, "GemOverLoadFixEnabled", 1);
