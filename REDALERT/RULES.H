@@ -240,6 +240,8 @@ class RulesClass {
 		int	HarvesterLoadBalancing = 0;
 		int	HarvesterOptimizeEnabled = 1;
 		int	HarvesterSmartOreScan = 0;
+		int	ReduceMapTraffic = 1;
+		int	LongMatchWarningPackets = 3500000;
 		int	AttackMoveCommandAllowed = 1;
 		int	ChronoTankAttackMoveCommandAllowed = 1;
 		int	QmoveLoopsAllowed = 1;

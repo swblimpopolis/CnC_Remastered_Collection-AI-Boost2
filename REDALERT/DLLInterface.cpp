@@ -368,6 +368,9 @@ DynamicVectorClass<char *> DLLExportClass::ModSearchPaths;
 std::set<int64> DLLExportClass::MessagesSent;
 bool DLLExportClass::GameOver = false;
 
+static void Packet_Limit_Reset(void);
+static void Packet_Limit_AI(void);
+
 
 
 /*
@@ -1376,6 +1379,8 @@ extern "C" __declspec(dllexport) bool __cdecl CNC_Start_Instance_Variation(int s
 		return false;
 	}
 
+	Packet_Limit_Reset();
+
 	ScenarioPlayerType scen_player = SCEN_PLAYER_NONE;
 
 	if (stricmp(faction, "SPAIN") == 0) {
@@ -1594,6 +1599,8 @@ extern "C" __declspec(dllexport) bool __cdecl CNC_Read_INI(int scenario_index, i
 **************************************************************************************************/
 extern "C" __declspec(dllexport) bool __cdecl CNC_Start_Custom_Instance(const char* content_directory, const char* directory_path, const char* scenario_name, int build_level, bool multiplayer)
 {
+
+	Packet_Limit_Reset();
 
 	DLLExportClass::Set_Content_Directory(content_directory);
 
@@ -1907,6 +1914,7 @@ extern "C" __declspec(dllexport) bool __cdecl CNC_Advance_Instance(uint64 player
 		DLLExportClass::Logic_Switch_Player_Context(old_player_ptr);
 	}
 	FirstUpdate = false;
+	Packet_Limit_AI();
 
 	TimeQuake = false;
     GlobalTimeQuake = false;
@@ -2078,6 +2086,7 @@ extern "C" __declspec(dllexport) bool __cdecl CNC_Save_Load(bool save, const cha
 		}
 		
 		result = Load_Game(file_path_and_name);
+		Packet_Limit_Reset();
 
 		if (result == false)
 		{
@@ -6632,6 +6641,140 @@ bool DLLExportClass::Get_Player_Info_State(uint64 player_id, unsigned char *buff
 
 
 /**************************************************************************************************
+* Staying below the packet number limit -- AI-Boost
+*
+* Long and busy matches used to end with a lost connection to the instance server, even though the
+* server runs on the same computer. The cause is in the engine, not in this DLL:
+*
+*   The engine numbers the packets of a connection with 22 bits, and uses the highest number,
+*   4194303 (0x3FFFFF), to mark an invalid packet. When the packet with that number is sent, the
+*   client ignores it and keeps waiting for it. Everything sent after it piles up on the server,
+*   and the match ends about 40 seconds later.
+*
+* So a match can last for about 4.19 million packets. That cannot be fixed here, but the DLL decides
+* how much there is to send. About 70% of all packets were the list of ore, walls, craters and other
+* things that lie on the map. It was sent completely, about 8 times a second, whether anything in it
+* had changed or not. Now it is only sent when that matters.
+**************************************************************************************************/
+
+static int const MAP_SEND_FIRST = 40;				// Always send this many at the start of a match.
+static DWORD const MAP_SEND_DECOR = 2000;			// Milliseconds between updates for ore and craters.
+static DWORD const MAP_SEND_REFRESH = 10000;		// Send at least this often, changed or not.
+static int const PACKETS_PER_UPDATE = 11;			// Everything but the map list. Measured 8.8 and 10.8 in two big matches.
+
+struct MapSendStateType {
+	uint64 PlayerID;
+	int Sends;
+	DWORD LastSend;
+	unsigned Fixed;			// Walls, crates, flags, building foundations, the wall placement cursor.
+	unsigned Decor;			// Ore, craters and scorch marks.
+};
+
+static MapSendStateType MapSendState[MAX_PLAYERS * 2];
+static int MapSendPlayers = 0;
+static double PacketEstimate = 0;
+static int PacketWarnings = 0;
+
+
+static void Packet_Limit_Reset(void)
+{
+	MapSendPlayers = 0;
+	PacketEstimate = 0;
+	PacketWarnings = 0;
+}
+
+
+static void Add_To_Hash(unsigned & hash, unsigned value)
+{
+	hash = (hash ^ value) * 16777619u;
+	hash ^= hash >> 15;
+}
+
+
+/*
+**	Is it worth sending this map list to this player now?
+*/
+static bool Is_Map_List_Needed(uint64 player_id, CNCDynamicMapStruct const * map)
+{
+	if (!Rule.ReduceMapTraffic) return(true);
+
+	unsigned fixed = 2166136261u;
+	unsigned decor = 2166136261u;
+	for (int index = 0; index < map->Count; index++) {
+		CNCDynamicMapEntryStruct const & entry = map->Entries[index];
+		bool isdecor = entry.IsResource || (entry.IsSmudge && entry.Type >= SMUDGE_CRATER1 && entry.Type <= SMUDGE_SCORCH6);
+		unsigned & hash = isdecor ? decor : fixed;
+		Add_To_Hash(hash, ((unsigned)entry.CellX << 24) | ((unsigned)entry.CellY << 16) | (unsigned short)entry.Type);
+		Add_To_Hash(hash, ((unsigned)entry.ShapeIndex << 24) | ((unsigned)(unsigned char)entry.Owner << 16) | ((unsigned)entry.AssetName[10] << 8) | (entry.IsSellable ? 1 : 0));
+		Add_To_Hash(hash, ((unsigned)entry.PositionX << 16) ^ (unsigned)entry.PositionY);
+	}
+	if (map->VortexActive) {
+		Add_To_Hash(fixed, (unsigned)map->VortexX);
+		Add_To_Hash(fixed, (unsigned)map->VortexY + 1);
+	}
+
+	int slot;
+	for (slot = 0; slot < MapSendPlayers; slot++) {
+		if (MapSendState[slot].PlayerID == player_id) break;
+	}
+	if (slot == MapSendPlayers) {
+		if (MapSendPlayers == ARRAY_SIZE(MapSendState)) return(true);
+		memset(&MapSendState[slot], 0, sizeof(MapSendState[slot]));
+		MapSendState[slot].PlayerID = player_id;
+		MapSendPlayers++;
+	}
+
+	MapSendStateType & state = MapSendState[slot];
+	DWORD now = GetTickCount();
+	DWORD elapsed = now - state.LastSend;
+	bool send = state.Sends < MAP_SEND_FIRST ||
+		fixed != state.Fixed ||
+		(decor != state.Decor && elapsed >= MAP_SEND_DECOR) ||
+		elapsed >= MAP_SEND_REFRESH;
+
+	if (send) {
+		state.Sends++;
+		state.LastSend = now;
+		state.Fixed = fixed;
+		state.Decor = decor;
+
+		/*
+		**	The engine needs about 28.2 bytes for each entry and puts about 938 bytes in a packet.
+		*/
+		if (slot == 0) PacketEstimate += 2 + map->Count * 28.2 / 938.0;
+	}
+	return(send);
+}
+
+
+/*
+**	Warns the players while there is still time to save. This is an estimate, because the engine does
+**	not tell how many packets it has sent, so it errs on the early side.
+*/
+static void Packet_Limit_AI(void)
+{
+	PacketEstimate += PACKETS_PER_UPDATE;
+	if (Rule.LongMatchWarningPackets <= 0 || PacketWarnings >= 2) return;
+
+	double limit = Rule.LongMatchWarningPackets;
+	if (PacketWarnings == 1) limit *= 1.1;
+	if (PacketEstimate < limit) return;
+
+	PacketWarnings++;
+	for (int index = 0; index < Houses.Count(); index++) {
+		HouseClass const * house = Houses.Ptr(index);
+		if (house != NULL && house->IsHuman && !house->IsDefeated) {
+			DLLExportClass::On_Message(house, (PacketWarnings == 1) ?
+				"Very long match: the connection will be lost before long. Save your game now." :
+				"The connection can be lost at any moment. Save your game now!",
+				30.0f, MESSAGE_TYPE_DIRECT, -1);
+		}
+	}
+	GlyphX_Debug_Print("AI-Boost: close to the packet number limit, players warned");
+}
+
+
+/**************************************************************************************************
 * DLLExportClass::Get_Dynamic_Map_State -- Get a snapshot of the smudges and overlays on the terrain
 *
 * In:   
@@ -6749,7 +6892,7 @@ bool DLLExportClass::Get_Dynamic_Map_State(uint64 player_id, unsigned char *buff
 	dynamic_map->VortexWidth = Pixel_To_Lepton(64);
 	dynamic_map->VortexHeight = Pixel_To_Lepton(64);
 
-	return true;
+	return Is_Map_List_Needed(player_id, dynamic_map);
 }
 
 
