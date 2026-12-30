@@ -2844,7 +2844,13 @@ void HouseClass::Special_Weapon_AI(SpecialWeaponType id)
 			//Destination
 			//Scan enemy buildings for distance to water
 			int DistanceFromWaterToBuilding = -1;
-			for (int BuildingIndex = 0; BuildingIndex < Buildings.Count(); BuildingIndex++) {
+			/*
+			**	Only when there is a ship to teleport. The quantities checked above include ships that
+			**	are still being built. Without a ship no location is ever accepted, so this would look
+			**	at every cell of the map for every enemy building, several times a second for as long
+			**	as the Chronosphere is charged. That took 40% of all processing time in one match.
+			*/
+			for (int BuildingIndex = 0; (CruiserToTeleport || MsubToTeleport) && BuildingIndex < Buildings.Count(); BuildingIndex++) {
 				BuildingClass * building = Buildings.Ptr(BuildingIndex);
 				if (building != NULL && !building->House->Is_Ally(this) && !building->IsInLimbo) {
 					for (CELL cell = 0; cell < MAP_CELL_TOTAL; cell++) {
