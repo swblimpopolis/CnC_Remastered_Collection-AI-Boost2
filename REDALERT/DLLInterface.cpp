@@ -6667,7 +6667,7 @@ struct MapSendStateType {
 	uint64 PlayerID;
 	int Sends;
 	DWORD LastSend;
-	DWORD LastPlacing;		// When this player was last seen placing something, 0 = not recently.
+	DWORD LastPlacing;		// When someone was last seen placing something, 0 = not recently.
 	unsigned Fixed;			// Walls, crates, flags, building foundations, the wall placement cursor.
 	unsigned Decor;			// Ore, craters and scorch marks.
 };
@@ -6676,6 +6676,7 @@ static MapSendStateType MapSendState[MAX_PLAYERS * 2];
 static int MapSendPlayers = 0;
 static double PacketEstimate = 0;
 static int PacketWarnings = 0;
+static DWORD LastMapCounted = 0;
 
 
 static void Packet_Limit_Reset(void)
@@ -6694,11 +6695,27 @@ static void Add_To_Hash(unsigned & hash, unsigned value)
 
 
 /*
+**	The engine asks for the map list at every game update, but does not send it more than about 8 times
+**	a second. It needs about 28.2 bytes for each entry and puts about 938 bytes in a packet.
+*/
+static void Count_Map_Packets(CNCDynamicMapStruct const * map)
+{
+	DWORD now = GetTickCount();
+	if (now - LastMapCounted < 120) return;
+	LastMapCounted = now;
+	PacketEstimate += 2 + map->Count * 28.2 / 938.0;
+}
+
+
+/*
 **	Is it worth sending this map list to this player now?
 */
 static bool Is_Map_List_Needed(uint64 player_id, CNCDynamicMapStruct const * map)
 {
-	if (!Rule.ReduceMapTraffic) return(true);
+	if (!Rule.ReduceMapTraffic) {
+		Count_Map_Packets(map);
+		return(true);
+	}
 
 	unsigned fixed = 2166136261u;
 	unsigned decor = 2166136261u;
@@ -6732,10 +6749,11 @@ static bool Is_Map_List_Needed(uint64 player_id, CNCDynamicMapStruct const * map
 
 	/*
 	**	The client shows the outline of a building or wall that is about to be placed late if it does not
-	**	keep getting map lists, so nothing is held back while the player is placing something.
+	**	keep getting map lists, so nothing is held back while anyone is placing something. The engine asks
+	**	for one list for all players, with player ID 0, so it does not matter who is placing.
 	*/
 	for (int index = 0; index < MAX_PLAYERS; index++) {
-		if (DLLExportClass::GlyphxPlayerIDs[index] == player_id && DLLExportClass::GetPlacementType(index) != NULL) {
+		if (DLLExportClass::GetPlacementType(index) != NULL) {
 			state.LastPlacing = now | 1;
 		}
 	}
@@ -6755,10 +6773,7 @@ static bool Is_Map_List_Needed(uint64 player_id, CNCDynamicMapStruct const * map
 		state.Fixed = fixed;
 		state.Decor = decor;
 
-		/*
-		**	The engine needs about 28.2 bytes for each entry and puts about 938 bytes in a packet.
-		*/
-		if (slot == 0) PacketEstimate += 2 + map->Count * 28.2 / 938.0;
+		Count_Map_Packets(map);
 	}
 	return(send);
 }
