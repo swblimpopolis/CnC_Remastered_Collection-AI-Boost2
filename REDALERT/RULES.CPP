@@ -700,6 +700,8 @@ bool RulesClass::General(CCINIClass & ini)
 		HarvesterLoadBalancing = ini.Get_Int(MOREQOL, "HarvesterLoadBalancing", 0);
 		HarvesterOptimizeEnabled = ini.Get_Int(MOREQOL, "HarvesterOptimizeEnabled", 1);
 		HarvesterSmartOreScan = ini.Get_Int(MOREQOL, "HarvesterSmartOreScan", 0);
+		ReduceMapTraffic = ini.Get_Int(MOREQOL, "ReduceMapTraffic", 1);
+		LongMatchWarningPackets = ini.Get_Int(MOREQOL, "LongMatchWarningPackets", 3500000);
 		AttackMoveCommandAllowed = ini.Get_Int(MOREQOL, "AttackMoveCommandAllowed", 1);
 		ChronoTankAttackMoveCommandAllowed = ini.Get_Int(MOREQOL, "ChronoTankAttackMoveCommandAllowed", 1);
 		QmoveLoopsAllowed = ini.Get_Int(MOREQOL, "QmoveLoopsAllowed", 1);
