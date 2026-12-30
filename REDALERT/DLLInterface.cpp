@@ -6660,12 +6660,14 @@ bool DLLExportClass::Get_Player_Info_State(uint64 player_id, unsigned char *buff
 static int const MAP_SEND_FIRST = 40;				// Always send this many at the start of a match.
 static DWORD const MAP_SEND_DECOR = 2000;			// Milliseconds between updates for ore and craters.
 static DWORD const MAP_SEND_REFRESH = 10000;		// Send at least this often, changed or not.
+static DWORD const MAP_SEND_PLACING = 1000;		// Keep sending always for this long after placing something.
 static int const PACKETS_PER_UPDATE = 11;			// Everything but the map list. Measured 8.8 and 10.8 in two big matches.
 
 struct MapSendStateType {
 	uint64 PlayerID;
 	int Sends;
 	DWORD LastSend;
+	DWORD LastPlacing;		// When this player was last seen placing something, 0 = not recently.
 	unsigned Fixed;			// Walls, crates, flags, building foundations, the wall placement cursor.
 	unsigned Decor;			// Ore, craters and scorch marks.
 };
@@ -6727,7 +6729,22 @@ static bool Is_Map_List_Needed(uint64 player_id, CNCDynamicMapStruct const * map
 	MapSendStateType & state = MapSendState[slot];
 	DWORD now = GetTickCount();
 	DWORD elapsed = now - state.LastSend;
+
+	/*
+	**	The client shows the outline of a building or wall that is about to be placed late if it does not
+	**	keep getting map lists, so nothing is held back while the player is placing something.
+	*/
+	for (int index = 0; index < MAX_PLAYERS; index++) {
+		if (DLLExportClass::GlyphxPlayerIDs[index] == player_id && DLLExportClass::GetPlacementType(index) != NULL) {
+			state.LastPlacing = now | 1;
+		}
+	}
+	if (state.LastPlacing != 0 && now - state.LastPlacing > MAP_SEND_PLACING && now - state.LastPlacing < 0x80000000) {
+		state.LastPlacing = 0;
+	}
+
 	bool send = state.Sends < MAP_SEND_FIRST ||
+		state.LastPlacing != 0 ||
 		fixed != state.Fixed ||
 		(decor != state.Decor && elapsed >= MAP_SEND_DECOR) ||
 		elapsed >= MAP_SEND_REFRESH;
